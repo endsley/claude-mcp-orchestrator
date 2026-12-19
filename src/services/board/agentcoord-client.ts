@@ -37,6 +37,7 @@ export const AGENTCOORD_OPS = [
   'read',
   'project_list',
   'project_show',
+  'job_add',
   'job_take',
   'job_update',
   'my_jobs',

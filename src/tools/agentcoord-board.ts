@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Principal } from '../security/principal.js';
 import type { Services } from '../server/container.js';
-import { COORD_LIMITS } from '../services/board/agentcoord-service.js';
+import { COORD_LIMITS, JOB_KINDS } from '../services/board/agentcoord-service.js';
 import type { JsonObject, JsonValue } from '../types/json.js';
 import { claimArg, defineBoardTool, type BoardToolDef } from './board-tool.js';
 
@@ -259,6 +259,64 @@ export function agentcoordBoardTools(services: Services, principal: Principal): 
         const next = result['next_open'];
         return {
           text: `${args.project}: ${list(result['jobs']).length} job(s) shown${next !== null && next !== undefined ? `; next open job ${String(next)}` : ''}.`,
+          structured: result,
+        };
+      },
+    }),
+    defineBoardTool({
+      name: 'coord_job_create',
+      title: 'Add a project job',
+      description:
+        'Add a new todo job to a project plan, for any agent to take. Tag the kind so it routes to the right ' +
+        'engine, and list the files it will change as "<repo>:<path>" (a directory tree as "<repo>:<dir>/**") ' +
+        'so overlaps with other open jobs are visible. The job is stamped with your identity as its creator; ' +
+        'creating it does not take it. An open job with the same title in the project is refused.',
+      inputSchema: z.object({
+        project: projectArg,
+        title: z.string().min(1).max(COORD_LIMITS.jobTitleChars).describe('One line: what is to be done.'),
+        details: z
+          .string()
+          .max(COORD_LIMITS.jobDetailsChars)
+          .optional()
+          .describe('Background, scope, and the done condition, in full.'),
+        kind: z
+          .enum(JOB_KINDS)
+          .optional()
+          .describe('Work kind for routing: code, code-simple, art-3d, docs, ops or bake. Untagged is open to every engine except ext/muse.'),
+        files: z
+          .array(z.string().min(1).max(512))
+          .max(COORD_LIMITS.jobFilesPerCall)
+          .optional()
+          .describe('Files the job will change, each "<repo>:<path>" or "<repo>:<dir>/**".'),
+        read_files: z
+          .array(z.string().min(1).max(512))
+          .max(COORD_LIMITS.jobFilesPerCall)
+          .optional()
+          .describe('Files the job only reads; never checked for overlaps. Same "<repo>:<path>" form.'),
+        hosts: z
+          .array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'a host name such as "zoe"'))
+          .max(COORD_LIMITS.jobHostsPerCall)
+          .optional()
+          .describe('Computers that can do this job (e.g. zoe, emma, endsley); recorded at the head of the details.'),
+        after: idArg.optional().describe('Insert after this job id of the same project, instead of at the end.'),
+      }),
+      run: async (args) => {
+        const result = await coord.jobCreate(principal, {
+          project: args.project,
+          title: args.title,
+          ...(args.details !== undefined ? { details: args.details } : {}),
+          ...(args.kind !== undefined ? { kind: args.kind } : {}),
+          ...(args.files !== undefined ? { files: args.files } : {}),
+          ...(args.read_files !== undefined ? { readFiles: args.read_files } : {}),
+          ...(args.hosts !== undefined ? { hosts: args.hosts } : {}),
+          ...(args.after !== undefined ? { after: args.after } : {}),
+        });
+        const job = obj(result['job']);
+        const warnings = list(result['warnings']);
+        return {
+          text:
+            `Created job ${String(job['id'])} in ${args.project}: ${args.title}` +
+            `${warnings.length > 0 ? ` ${warnings.length} warning(s): read them before anyone takes it.` : ''}`,
           structured: result,
         };
       },

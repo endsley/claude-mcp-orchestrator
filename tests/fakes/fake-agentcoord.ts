@@ -129,6 +129,24 @@ export class FakeAgentcoord implements AgentcoordTransport {
           next_open: 11,
           decisions: [{ id: 1, text: 'internal decision' }],
         };
+      case 'job_add':
+        return {
+          job: {
+            id: 42,
+            project: payload['project'] ?? null,
+            title: payload['title'] ?? null,
+            details: payload['details'] ?? null,
+            kind: payload['kind'] ?? null,
+            status: 'todo',
+            owner: null,
+            files: payload['files'] ?? [],
+            read_files: payload['read_files'] ?? [],
+            created_by: agent,
+            role: 'internal-role',
+          },
+          warnings: payload['kind'] === undefined ? ['untagged: tag the work with --kind'] : [],
+          decisions: [{ id: 1, text: 'internal decision' }],
+        };
       case 'job_take':
         return { job: { id: payload['id'] ?? null, project: 'oakhaven', status: 'in_progress', owner: agent }, took_over_from: null, ack_jobs: [], claim_conflicts: [], warnings: ['declare files'] };
       case 'job_update':

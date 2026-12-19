@@ -166,6 +166,40 @@ describe('AgentcoordBoardService op mapping', () => {
     expect(fake.last('my_jobs')!.payload).toEqual({});
   });
 
+  it('creates a job with kind, files and hosts recorded in the details', async () => {
+    const { fake, service, muse } = setup();
+    const result = await service.jobCreate(muse, {
+      project: 'oakhaven',
+      title: 'Oakhaven -> iamar canonical world-id migration',
+      details: 'Alias old spellings; migrate saves.',
+      kind: 'code',
+      files: ['iamar:scripts/worlds/world_format.gd', 'iamar:docs/**'],
+      readFiles: ['iamar:docs/OAKHAVEN_RENAME.md'],
+      hosts: ['Zoe', 'emma', 'zoe'],
+    });
+    expect(fake.last('job_add')!.payload).toEqual({
+      project: 'oakhaven',
+      title: 'Oakhaven -> iamar canonical world-id migration',
+      details: 'Hosts: zoe, emma\n\nAlias old spellings; migrate saves.',
+      kind: 'code',
+      files: ['iamar:scripts/worlds/world_format.gd', 'iamar:docs/**'],
+      read_files: ['iamar:docs/OAKHAVEN_RENAME.md'],
+    });
+    const job = result['job'] as JsonObject;
+    expect(job).toMatchObject({ id: 42, status: 'todo', kind: 'code', created_by: 'ext/muse' });
+    // Internal fields from the service never pass the allowlist.
+    expect(job['role']).toBeUndefined();
+    expect(result['decisions']).toBeUndefined();
+  });
+
+  it('refuses a duplicate open title and unreachable projects before creating', async () => {
+    const { fake, service, muse } = setup();
+    await service.attention(muse, {}); // verification call out of the way
+    expect(await code(service.jobCreate(muse, { project: 'oakhaven', title: 'Simple Job' }))).toBe('INVALID_ARGUMENT');
+    expect(await code(service.jobCreate(muse, { project: 'secret-repo', title: 'new work' }))).toBe('PROJECT_NOT_FOUND');
+    expect(fake.last('job_add')).toBeUndefined();
+  });
+
   it('lists only allowlisted projects and flags vision swarms', async () => {
     const { fake, service, muse } = setup();
     const all = await service.projectList(muse, {});

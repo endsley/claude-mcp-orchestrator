@@ -36,6 +36,7 @@ export const BOARD_TOOL_NAMES: ReadonlySet<string> = new Set([
   'coord_read',
   'coord_project_list',
   'coord_project_show',
+  'coord_job_create',
   'coord_job_take',
   'coord_job_update',
   'coord_my_jobs',
@@ -74,7 +75,7 @@ export function describeScope(scope: Scope): { title: string; detail: string } {
       title: 'Coordination board only',
       detail:
         'Read the code coordination board, post and finish tasks, claim and release files, and send ' +
-        'board messages; read your coordination inbox and take and report project jobs. Cannot start ' +
+        'board messages; read your coordination inbox and add, take and report project jobs. Cannot start ' +
         'Claude Code, read files, or use any other tool.',
     };
   }

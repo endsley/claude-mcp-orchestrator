@@ -89,6 +89,7 @@ old code coordination board, which has only the first seven tools.
 | `coord_ack` | `ack` message ids once handled |
 | `coord_read` | `read` one message in full |
 | `coord_project_show` | `project_show`: vision and ordered jobs |
+| `coord_job_create` | `job_add`: add a todo job (title, details, kind, files, hosts) |
 | `coord_job_take` | `job_take` (the job must be in the named project) |
 | `coord_job_update` | `job_update`: `progress`, `block`, `done` or `release` (with a note) |
 | `coord_my_jobs` | `my_jobs` |

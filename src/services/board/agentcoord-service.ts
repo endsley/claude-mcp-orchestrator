@@ -26,8 +26,8 @@ import { BoardUnavailableError } from './types.js';
  *   heartbeat_code_task      -> heartbeat
  *   message_code_agents      -> send
  *   finish_code_task         -> file_finish (this worker only)
- *   coord_*                  -> attention, ack, read, project_show, job_take,
- *                               job_update, my_jobs
+ *   coord_*                  -> attention, ack, read, project_show, job_add,
+ *                               job_take, job_update, my_jobs
  *
  * Identity: every call is made with the caller's OWN agentcoord agent
  * credential, chosen from config by the authenticated Principal (board key
@@ -46,7 +46,17 @@ export const COORD_LIMITS = {
   noteChars: 2000,
   claimsPerCall: 50,
   ackIdsPerCall: 100,
+  // job_add (agent-coordination projects.op_job_add): title is capped at 300
+  // there; details fall under its generic 20000 text cap.
+  jobTitleChars: 300,
+  jobDetailsChars: 16000,
+  jobFilesPerCall: 100,
+  jobHostsPerCall: 20,
 } as const;
+
+/** Work kinds agentcoord routes on (agent-coordination workkinds.WORK_KINDS). */
+export const JOB_KINDS = ['code', 'code-simple', 'art-3d', 'docs', 'ops', 'bake'] as const;
+export type JobKind = (typeof JOB_KINDS)[number];
 
 export type JobAction = 'progress' | 'block' | 'done' | 'release';
 
@@ -90,7 +100,7 @@ const WAITING_FIELDS = ['agent', 'state', 'seen_ago_s', 'warning'] as const;
 const PROJECT_FIELDS = ['name', 'repo', 'vision', 'status', 'created_at', 'updated_at'] as const;
 const JOB_FIELDS = [
   'id', 'project', 'position', 'title', 'details', 'kind', 'status', 'owner', 'owner_since', 'owner_heartbeat',
-  'owner_stale', 'note', 'updated_at', 'done_at', 'files', 'read_files', 'closed_by', 'closed_reason',
+  'owner_stale', 'note', 'updated_at', 'done_at', 'files', 'read_files', 'closed_by', 'closed_reason', 'created_by',
 ] as const;
 const MY_JOB_FIELDS = ['id', 'project', 'title', 'status', 'note', 'owner_since', 'closed_by', 'closed_reason', 'done_at'] as const;
 
@@ -473,6 +483,64 @@ export class AgentcoordBoardService {
       jobs: input.includeDone === false ? jobs.filter((job) => job['status'] !== 'done') : jobs,
       done_count: done.length,
       next_open: result['next_open'] ?? null,
+    };
+  }
+
+  /**
+   * Add a todo job to a reachable project (Chieh 2026-12-19: outside agents
+   * may file work, not only take it). The service stamps created_by from the
+   * caller's credential; kind is validated here and again server-side.
+   * `hosts` has no column in project_jobs, so it is recorded at the head of
+   * the details, where planners already write it. An open job with the same
+   * title in the project refuses the create, so a retry after an uncertain
+   * outcome cannot silently duplicate the job.
+   */
+  async jobCreate(
+    principal: Principal,
+    input: {
+      project: string;
+      title: string;
+      details?: string;
+      kind?: JobKind;
+      files?: string[];
+      readFiles?: string[];
+      hosts?: string[];
+      after?: number;
+    },
+  ): Promise<JsonObject> {
+    const project = await this.requireProject(principal, input.project);
+    const title = input.title.trim();
+    if (!title) throw orchestratorError('INVALID_ARGUMENT', 'A job needs a title.');
+    const plan = await this.run(principal, 'project_show', { project });
+    const duplicate = asArray(plan['jobs'])
+      .map(asObject)
+      .find(
+        (job) =>
+          typeof job['title'] === 'string' &&
+          (job['title'] as string).trim().toLowerCase() === title.toLowerCase() &&
+          ['todo', 'in_progress', 'blocked'].includes(String(job['status'])),
+      );
+    if (duplicate !== undefined) {
+      throw orchestratorError(
+        'INVALID_ARGUMENT',
+        `Project ${project} already has an open job with that title: #${String(duplicate['id'])} (${String(duplicate['status'])}).`,
+        { hint: 'Take or update that job, or create yours under a different title.' },
+      );
+    }
+    const hosts = [...new Set((input.hosts ?? []).map((host) => host.trim().toLowerCase()).filter(Boolean))];
+    const details = [hosts.length > 0 ? `Hosts: ${hosts.join(', ')}` : undefined, input.details?.trim() || undefined]
+      .filter(Boolean)
+      .join('\n\n');
+    const payload: JsonObject = { project, title };
+    if (details) payload['details'] = details;
+    if (input.kind !== undefined) payload['kind'] = input.kind;
+    if (input.files !== undefined && input.files.length > 0) payload['files'] = input.files;
+    if (input.readFiles !== undefined && input.readFiles.length > 0) payload['read_files'] = input.readFiles;
+    if (input.after !== undefined) payload['after'] = input.after;
+    const result = await this.run(principal, 'job_add', payload);
+    return {
+      job: publicJob(result['job']),
+      warnings: asArray(result['warnings']).filter((warning) => typeof warning === 'string'),
     };
   }
 
