@@ -236,9 +236,10 @@ export function legacyBoardTools(services: Services, principal: Principal): Boar
 
 /** The live board tool set for this server's backend, bound to `principal`. */
 export function boardTools(services: Services, principal: Principal): BoardToolDef[] {
-  return services.config.board.backend === 'legacy'
-    ? legacyBoardTools(services, principal)
-    : agentcoordBoardTools(services, principal);
+  if (services.config.board.backend === 'legacy') return legacyBoardTools(services, principal);
+  // coord_job_create is listed only for identities with canAddJobs (fails closed).
+  const canAdd = services.agentcoord.canAddJobs(principal);
+  return agentcoordBoardTools(services, principal).filter((tool) => tool.name !== 'coord_job_create' || canAdd);
 }
 
 export function registerBoardTools(server: McpServer, services: Services, principal: Principal): void {

@@ -214,6 +214,7 @@ board:
     identities:
       boardKeys:              # board token key name -> identity
         helper-bot: { agent: ext/helper-bot, tokenFile: ~/.config/claude-mcp-orchestrator/agentcoord/helper-bot.token }
+        # add canAddJobs: true to let a key file new jobs (coord_job_create); default false
       oauthClients: {}        # OAuth client_id (mcpc_...) -> identity
   writesPerMinute: 30
   readsPerMinute: 120

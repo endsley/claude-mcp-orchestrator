@@ -191,6 +191,15 @@ export class AgentcoordBoardService {
     return project;
   }
 
+  /** Whether this principal's identity may add jobs. False when it has no identity. */
+  canAddJobs(principal: Principal): boolean {
+    try {
+      return this.identityConfig(principal).canAddJobs;
+    } catch {
+      return false;
+    }
+  }
+
   /** The configured identity for this principal, or a refusal. Fails closed. */
   identityConfig(principal: Principal): AgentcoordIdentityConfig {
     const { boardKeys, oauthClients } = this.config.agentcoord.identities;
@@ -508,6 +517,11 @@ export class AgentcoordBoardService {
       after?: number;
     },
   ): Promise<JsonObject> {
+    if (!this.identityConfig(principal).canAddJobs) {
+      throw orchestratorError('PERMISSION_DENIED', 'This identity may take project jobs but not add them.', {
+        hint: 'The owner can allow it with canAddJobs under board.agentcoord.identities.',
+      });
+    }
     const project = await this.requireProject(principal, input.project);
     const title = input.title.trim();
     if (!title) throw orchestratorError('INVALID_ARGUMENT', 'A job needs a title.');

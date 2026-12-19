@@ -97,7 +97,7 @@ beforeAll(async () => {
       '    projects: [oakhaven]',
       '    identities:',
       '      boardKeys:',
-      `        muse: { agent: ext/muse, tokenFile: ${join(dir, 'muse.token')}, engine: muse }`,
+      `        muse: { agent: ext/muse, tokenFile: ${join(dir, 'muse.token')}, engine: muse, canAddJobs: true }`,
       '',
     ].join('\n'),
   );
@@ -172,7 +172,7 @@ describe('REST front door: authentication and scope', () => {
   it('a board-scoped OAuth token works once its client_id is mapped, and not before', async () => {
     const { token, clientId } = oauthToken('board');
     expect((await rest('/board/v1/coord_my_jobs', token, {})).status).toBe(403);
-    app.services.config.board.agentcoord.identities.oauthClients[clientId] = { agent: 'ext/remote', tokenFile: join(dir, 'remote.token') };
+    app.services.config.board.agentcoord.identities.oauthClients[clientId] = { agent: 'ext/remote', tokenFile: join(dir, 'remote.token'), canAddJobs: false };
     try {
       const { status } = await rest('/board/v1/coord_my_jobs', token, {});
       expect(status).toBe(200);
@@ -258,6 +258,19 @@ describe('MCP with the agentcoord backend', () => {
     const result = await rpc(museKey, 'tools/list', {});
     const names = (result.result?.tools ?? []).map((tool: { name: string }) => tool.name).sort();
     expect(names).toEqual([...BOARD_TOOL_NAMES].sort());
+  });
+
+  it('an identity without canAddJobs sees every board tool except coord_job_create', async () => {
+    const { token, clientId } = oauthToken('board');
+    app.services.config.board.agentcoord.identities.oauthClients[clientId] = { agent: 'ext/remote', tokenFile: join(dir, 'remote.token'), canAddJobs: false };
+    try {
+      const result = await rpc(token, 'tools/list', {});
+      const names = (result.result?.tools ?? []).map((tool: { name: string }) => tool.name);
+      expect(names).not.toContain('coord_job_create');
+      expect(names).toContain('coord_job_take');
+    } finally {
+      delete app.services.config.board.agentcoord.identities.oauthClients[clientId];
+    }
   });
 
   it('runs the same handler as REST, with the identity from the credential', async () => {

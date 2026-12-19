@@ -179,7 +179,7 @@ cannot be recovered: revoke it and create a new one. Keep it out of Git.
   only to one of them.
 - `agentcoord.projects`: repository and plan names outside agents may use.
 - `agentcoord.identities`: per credential, `{agent: ext/<name>, tokenFile,
-  engine?}`. Create the credential with
+  engine?, canAddJobs?}`. `canAddJobs: true` lets an identity file new jobs with `coord_job_create` (default `false`). Create the credential with
   `agentcoord admin credential create --kind agent --for-agent ext/<name>`
   and store it in `tokenFile` (mode 600; read on every call, never logged).
   The first call checks that the credential really is `agent`. `engine`, when

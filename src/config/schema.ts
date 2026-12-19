@@ -338,6 +338,11 @@ export const agentcoordIdentitySchema = z.object({
   tokenFile: absolutePath,
   /** Sent as X-Engine (work-kind routing), only when set. */
   engine: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,31}$/).optional(),
+  /**
+   * May file new project jobs with coord_job_create. Off unless the owner
+   * sets it: an identity that only takes work keeps the default.
+   */
+  canAddJobs: z.boolean().default(false),
 });
 
 /**

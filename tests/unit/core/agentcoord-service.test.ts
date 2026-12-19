@@ -21,7 +21,7 @@ function setup(options: { tokens?: Record<string, string | undefined>; agents?: 
       nodes: [{ name: 'eva', url: 'http://eva.test:8798' }],
       projects: ['oakhaven', 'vessence'],
       identities: {
-        boardKeys: { muse: { agent: 'ext/muse', tokenFile: '/secrets/muse.token', engine: 'muse' } },
+        boardKeys: { muse: { agent: 'ext/muse', tokenFile: '/secrets/muse.token', engine: 'muse', canAddJobs: true } },
         oauthClients: { mcpc_remote: { agent: 'ext/remote', tokenFile: '/secrets/remote.token' } },
       },
     },
@@ -197,6 +197,13 @@ describe('AgentcoordBoardService op mapping', () => {
     await service.attention(muse, {}); // verification call out of the way
     expect(await code(service.jobCreate(muse, { project: 'oakhaven', title: 'Simple Job' }))).toBe('INVALID_ARGUMENT');
     expect(await code(service.jobCreate(muse, { project: 'secret-repo', title: 'new work' }))).toBe('PROJECT_NOT_FOUND');
+    expect(fake.last('job_add')).toBeUndefined();
+  });
+
+  it('refuses job creation from an identity without canAddJobs', async () => {
+    const { fake, service } = setup();
+    const remote = oauthPrincipal({ clientId: 'mcpc_remote', clientName: 'remote', scopes: parseScopes('board') });
+    expect(await code(service.jobCreate(remote, { project: 'oakhaven', title: 'new work' }))).toBe('PERMISSION_DENIED');
     expect(fake.last('job_add')).toBeUndefined();
   });
 
